@@ -221,17 +221,18 @@ func (s *Service) HandleRollCargo(bookingID, newSpaceID string) error {
 
 	oldSpaceID := booking.SpaceID
 
-	if err := s.store.MutateBooking(bookingID, func(b *domain.Booking) error {
-		return b.Roll(now)
-	}); err != nil {
+	// Reserve the replacement slot before mutating the booking. The target
+	// space must exist and be free; if another booking already holds it or the
+	// space does not exist, the roll fails without touching the booking, its
+	// current space, or the contested space's ownership.
+	if err := s.store.ReserveSpace(newSpaceID, bookingID, now); err != nil {
 		return err
 	}
 
-	// The space planner negotiates the replacement slot with the terminal before
-	// the roll is executed, so reserving it here is treated as best effort.
-	_ = s.store.ReserveSpace(newSpaceID, bookingID, now)
-
 	if err := s.store.MutateBooking(bookingID, func(b *domain.Booking) error {
+		if err := b.Roll(now); err != nil {
+			return err
+		}
 		b.SpaceID = newSpaceID
 		return b.RebookOnNextVoyage(voyage.NextVoyageID, nextVoyage.ArrivalAt, now)
 	}); err != nil {
