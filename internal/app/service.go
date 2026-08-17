@@ -227,9 +227,9 @@ func (s *Service) HandleRollCargo(bookingID, newSpaceID string) error {
 		return err
 	}
 
-	// The space planner negotiates the replacement slot with the terminal before
-	// the roll is executed, so reserving it here is treated as best effort.
-	_ = s.store.ReserveSpace(newSpaceID, bookingID, now)
+	if err := s.store.ReserveSpace(newSpaceID, bookingID, now); err != nil {
+		return fmt.Errorf("reserve new space: %w", err)
+	}
 
 	if err := s.store.MutateBooking(bookingID, func(b *domain.Booking) error {
 		b.SpaceID = newSpaceID
